@@ -13,6 +13,7 @@
       "config.js",
       "background.js",
       "parsers/common.js",
+      "parsers/slide.js",
       "parsers/pick-answers.js",
       "parsers/drag-drop.js",
       "parsers/recursive-answers.js",

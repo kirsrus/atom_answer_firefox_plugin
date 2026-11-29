@@ -29,6 +29,7 @@ Firefox (release/beta) устанавливает только дополнен�
 
 - [`background.js`](background.js) — фильтрация запросов, извлечение JSON из `window.globalProvideData('slide', ...)`, конкурс парсеров и вывод результата;
 - [`parsers/common.js`](parsers/common.js) — общее извлечение названия темы теста;
+- [`parsers/slide.js`](parsers/slide.js) — парсер правильных ответов по состоянию `Cor`;
 - [`parsers/pick-answers.js`](parsers/pick-answers.js) — парсер правильных ответов `Pick One` / `Pick Many`;
 - [`parsers/drag-drop.js`](parsers/drag-drop.js) — парсер соответствий для `Drag and Drop`;
 - [`parsers/recursive-answers.js`](parsers/recursive-answers.js) — парсер ответов рекурсивным обходом всего JSON (аналог jq-запроса с `.. | objects`);

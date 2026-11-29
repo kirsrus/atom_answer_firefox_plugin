@@ -16,6 +16,7 @@
 //
 // Логика извлечения данных из JSON разнесена по подключаемым файлам:
 //   - parsers/common.js           — общее извлечение названия темы теста;
+//   - parsers/slide.js            — правильные ответы по состоянию "Cor";
 //   - parsers/pick-answers.js     — правильные ответы Pick One / Pick Many;
 //   - parsers/drag-drop.js        — соответствия для Drag and Drop;
 //   - parsers/recursive-answers.js — ответы рекурсивным обходом всего JSON;

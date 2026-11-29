@@ -42,7 +42,7 @@ const JS_FILE_RE = /\.js(?:$|[?#])/i;
 
 // Допустимые значения корневого title в JSON (сравнение без учёта регистра).
 // Ответы с любым другим title нам не интересны и не логируются.
-const ALLOWED_TITLES = ['pick many', 'pick one', 'drag and drop'];
+const ALLOWED_TITLES = ['pick many', 'pick one', 'drag and drop', ' ', ''];
 
 // Шаблон вызова window.globalProvideData('slide', '<JSON>').
 // Строковый литерал может быть в одинарных или двойных кавычках,
