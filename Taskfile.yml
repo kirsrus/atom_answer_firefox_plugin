@@ -68,7 +68,7 @@ tasks:
       - '{{.NODE}} tools/test-parsers.js --help'
 
   build:
-    desc: 'Собрать пакет дополнения в папку build через web-ext (версия из git-тега: {{.VERSION}})'
+    desc: 'Собрать НЕПОДПИСАННЫЙ пакет .zip в папку build для загрузки в AMO (версия из git-тега: {{.VERSION}})'
     cmds:
       # Возвращаем исходный manifest.json даже при ошибке сборки.
       - defer: { task: build:restore-version }
