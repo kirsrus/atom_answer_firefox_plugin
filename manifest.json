@@ -1,0 +1,29 @@
+{
+  "manifest_version": 2,
+  "name": "Atom Answer (firefox plugin)",
+  "version": "1.0",
+  "description": "Показывает правильные ответы в тестах на ml.rosatom.ru",
+  "permissions": [
+    "webRequest",
+    "webRequestBlocking",
+    "*://*/*"
+  ],
+  "background": {
+    "scripts": [
+      "config.js",
+      "background.js",
+      "parsers/common.js",
+      "parsers/pick-answers.js",
+      "parsers/drag-drop.js",
+      "parsers/recursive-answers.js",
+      "parsers/topic.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*/*"],
+      "js": ["config.js", "content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

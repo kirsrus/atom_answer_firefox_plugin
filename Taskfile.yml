@@ -1,0 +1,111 @@
+version: '3'
+
+# Taskfile для проверки парсеров Atom Answer.
+# Документация: https://taskfile.dev
+#
+# Установка go-task (Windows):
+#   winget install Task.Task
+# либо:
+#   go install github.com/go-task/task/v3/cmd/task@latest
+#
+# Переопределение переменных из командной строки:
+#   task test TEST_DIR=other/samples
+#   task test:file FILE=.test/test_01.json
+
+vars:
+  # Папка с образцами уже извлечённых JSON.
+  TEST_DIR: .test
+  # Папка, в которую складываются собранные пакеты.
+  BUILD_DIR: build
+  # Команда запуска Node.js.
+  NODE: node
+  # Утилита сборки пакетов дополнений.
+  # Установка: npm install -g web-ext
+  WEB_EXT: web-ext
+  # Версия из Git (формат v0.0.0)
+  GIT_VERSION:
+    sh: git describe --abbrev=0 --tags
+  # Версия для manifest.json и имени пакета — без префикса v (0.0.0),
+  # т.к. Firefox не принимает версии вида v0.0.0.
+  VERSION: '{{ .GIT_VERSION | trimPrefix "v" }}'
+
+tasks:
+  default:
+    desc: Показать список задач
+    cmds:
+      - task --list
+
+  test:
+    desc: Прогнать все .json/.js файлы из папки с образцами
+    cmds:
+      - '{{.NODE}} tools/test-parsers.js "{{.TEST_DIR}}"'
+
+  test:file:
+    desc: 'Прогнать один файл: task test:file FILE=.test/test_01.json'
+    requires:
+      vars: [FILE]
+    cmds:
+      - '{{.NODE}} tools/test-parsers.js "{{.FILE}}"'
+
+  test:json:
+    desc: Вывести результаты по всем образцам в машиночитаемом JSON
+    cmds:
+      - '{{.NODE}} tools/test-parsers.js "{{.TEST_DIR}}" --json'
+
+  test:strict:
+    desc: Строгий режим — пропускать файлы с title не из ALLOWED_TITLES (как background.js)
+    cmds:
+      - '{{.NODE}} tools/test-parsers.js "{{.TEST_DIR}}" --strict'
+
+  test:all-parsers:
+    desc: Прогнать образцы, включая парсеры из parsers/, которых ещё нет в manifest.json
+    cmds:
+      - '{{.NODE}} tools/test-parsers.js "{{.TEST_DIR}}" --all'
+
+  test:help:
+    desc: Показать справку по tools/test-parsers.js
+    cmds:
+      - '{{.NODE}} tools/test-parsers.js --help'
+
+  build:
+    desc: 'Собрать пакет дополнения в папку build через web-ext (версия из git-тега: {{.VERSION}})'
+    cmds:
+      # Возвращаем исходный manifest.json даже при ошибке сборки.
+      - defer: { task: build:restore-version }
+      # Подставляем версию из git-тега в manifest.json перед сборкой.
+      - task: build:set-version
+      - >-
+        {{.WEB_EXT}} build
+        --source-dir .
+        --artifacts-dir "{{.BUILD_DIR}}"
+        --filename "atom-answer-{{.VERSION}}.zip"
+        --overwrite-dest
+        --ignore-files
+        "{{.BUILD_DIR}}/**"
+        "{{.TEST_DIR}}/**"
+        "tools/**"
+        "Taskfile.yml"
+        ".gitignore"
+        ".codeassistantignore"
+        "manifest.json.orig"
+
+  build:set-version:
+    desc: Подставить версию из git-тега в manifest.json
+    internal: true
+    cmds:
+      - '{{.NODE}} tools/set-manifest-version.js "{{.VERSION}}"'
+
+  build:restore-version:
+    desc: Вернуть исходный manifest.json после сборки
+    internal: true
+    cmds:
+      - '{{.NODE}} tools/set-manifest-version.js --restore'
+
+  clean:
+    desc: Удалить папку сборки
+    aliases: [build:clean]
+    cmds:
+      - cmd: 'cmd /C "if exist {{.BUILD_DIR}} rmdir /S /Q {{.BUILD_DIR}}"'
+        platforms: [windows]
+      - cmd: 'rm -rf "{{.BUILD_DIR}}"'
+        platforms: [linux, darwin]
