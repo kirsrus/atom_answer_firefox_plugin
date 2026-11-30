@@ -17,7 +17,8 @@
       "parsers/pick-answers.js",
       "parsers/drag-drop.js",
       "parsers/recursive-answers.js",
-      "parsers/topic.js"
+      "parsers/topic.js",
+      "parsers/checkbox2.js"
     ]
   },
   "content_scripts": [
