@@ -444,7 +444,9 @@ function runFile(context, filePath, options) {
     ? context.getSlideTitle(data)
     : null;
 
-  const skipped = !title && options.strict;
+  // title === null означает, что значение не входит в ALLOWED_TITLES.
+  // Пустая строка (в т.ч. при отсутствии поля title) — допустимый вариант.
+  const skipped = title === null && options.strict;
 
   let competition = null;
   if (!skipped) {
@@ -483,15 +485,11 @@ function runFile(context, filePath, options) {
   console.log(`Источник: ${source === 'json' ? 'готовый JSON' : "вызов globalProvideData('slide', ...)"}`);
   console.log(`Title:  ${rawTitle === undefined ? 'не найден' : JSON.stringify(rawTitle)}`);
 
-  if (!title) {
+  if (title === null) {
     const allowed = getAllowedTitles(context);
-    if (typeof rawTitle === 'string' && rawTitle.trim()) {
-      console.log(
-        `Внимание: title не входит в ALLOWED_TITLES (${allowed.join(', ') || 'список пуст'}).`
-      );
-    } else {
-      console.log('Внимание: в JSON нет корневого поля title.');
-    }
+    console.log(
+      `Внимание: title не входит в ALLOWED_TITLES (${allowed.join(', ') || 'список пуст'}).`
+    );
   }
 
   if (skipped) {

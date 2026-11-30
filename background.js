@@ -3,8 +3,9 @@
 // Текущий этап: доступ ко всем скачиваемым файлам, фильтрация по расширению .js
 // и поиск в содержимом вызова window.globalProvideData('slide', '<JSON>').
 // Если JSON из такого вызова удаётся разобрать и его корневой параметр title
-// равен "Pick Many", "Pick One" или "Drag and Drop" (сравнение без учёта
-// регистра), запускается конкурс парсеров.
+// входит в ALLOWED_TITLES ("Pick Many", "Pick One", "Drag and Drop", а также
+// пустое значение — сравнение без учёта регистра), запускается конкурс парсеров.
+// Отсутствующий в JSON title трактуется как пустая строка.
 //
 // В этом файле остаётся только инфраструктура:
 //   - фильтрация запросов (целевой сайт, расширение .js);
@@ -233,25 +234,27 @@ function unescapeJsString(value) {
  * Ищет в тексте .js файла вызов window.globalProvideData('slide', '<JSON>')
  * и разбирает JSON из него.
  * @param {string} body
- * @returns {{parsed: boolean, data?: any}}
+ * @returns {{found: boolean, parsed: boolean, data?: any}}
  */
 function extractSlideData(body) {
   const match = SLIDE_CALL_RE.exec(body);
-  if (!match) return { parsed: false };
+  if (!match) return { found: false, parsed: false };
 
   const raw = match[2] !== undefined ? match[2] : match[3];
 
   try {
-    return { parsed: true, data: JSON.parse(unescapeJsString(raw)) };
+    return { found: true, parsed: true, data: JSON.parse(unescapeJsString(raw)) };
   } catch (error) {
-    return { parsed: false };
+    return { found: true, parsed: false };
   }
 }
 
 /**
  * Возвращает корневой параметр title из разобранного JSON, если его значение
  * входит в ALLOWED_TITLES (сравнение без учёта регистра).
- * Во всех остальных случаях возвращает null — такой JSON нам не интересен.
+ * Поле title может отсутствовать или быть не строкой — в этом случае оно
+ * трактуется как пустая строка (ALLOWED_TITLES обычно содержит '').
+ * Если title не входит в ALLOWED_TITLES, возвращает null — такой JSON не нужен.
  * @param {any} data
  * @returns {string|null}
  */
@@ -259,11 +262,12 @@ function getSlideTitle(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
 
   const { title } = data;
-  if (typeof title !== 'string') return null;
 
   // Переносы строк и повторные пробелы схлопываем, чтобы лог оставался читаемым.
-  const normalized = title.replace(/\s+/g, ' ').trim();
-  if (!normalized) return null;
+  // Отсутствующее или нестроковое значение считаем пустой строкой.
+  const normalized = typeof title === 'string'
+    ? title.replace(/\s+/g, ' ').trim()
+    : '';
 
   // Проверка без учёта регистра.
   return ALLOWED_TITLES.includes(normalized.toLowerCase()) ? normalized : null;
@@ -477,7 +481,7 @@ function logCapturedFile(info, competition) {
 
   const lines = [
     `[Atom Answer] Перехвачен .js файл: ${info.name}`,
-    `  Title:          ${info.title}`,
+    `  Title:          ${info.title ? info.title : '(отсутствует)'}`,
     `  Тема теста:     ${formatTopic(info)}`,
     `  Источник:       ${source}`,
     `  URL:            ${info.url}`,
@@ -679,12 +683,22 @@ function interceptResponse(details) {
 
     // Ищем в содержимом window.globalProvideData('slide', '<JSON>') и парсим JSON.
     const slide = extractSlideData(decodeBody(bodyChunks));
+
+    // Сообщаем в лог о каждом файле, в котором шаблон SLIDE_CALL_RE нашёл
+    // вызов window.globalProvideData('slide', ...).
+    if (slide.found) {
+      console.log(
+        `[Atom Answer] По шаблону SLIDE_CALL_RE найдена страница: ${meta.name} (${meta.url})`
+      );
+    }
+
     if (!slide.parsed) return;
 
     // Нам интересны только JSON с допустимым корневым title
     // (ALLOWED_TITLES, без учёта регистра). Всё остальное пропускаем.
+    // title может быть пустой строкой — это тоже допустимый вариант.
     const title = getSlideTitle(slide.data);
-    if (!title) return;
+    if (title === null) return;
 
     // Файл содержит разобранный JSON с интересующим title — отправляем его
     // во все парсеры и выбираем самый ёмкий результат.
