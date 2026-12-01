@@ -2,15 +2,11 @@
 //
 // Текущий этап: доступ ко всем скачиваемым файлам, фильтрация по расширению .js
 // и поиск в содержимом вызова window.globalProvideData('slide', '<JSON>').
-// Если JSON из такого вызова удаётся разобрать и его корневой параметр title
-// входит в ALLOWED_TITLES ("Pick Many", "Pick One", "Drag and Drop", а также
-// пустое значение — сравнение без учёта регистра), запускается конкурс парсеров.
-// Отсутствующий в JSON title трактуется как пустая строка.
+// Если JSON из такого вызова удаётся разобрать, запускается конкурс парсеров.
 //
 // В этом файле остаётся только инфраструктура:
 //   - фильтрация запросов (целевой сайт, расширение .js);
 //   - извлечение JSON из вызова window.globalProvideData('slide', '<JSON>');
-//   - проверка корневого title;
 //   - запуск парсеров и выбор самого ёмкого результата;
 //   - вывод информации в консоль дополнения и отправка результата
 //     в контент-скрипт (консоль на странице).
@@ -240,37 +236,13 @@ function extractSlideData(body) {
   const match = SLIDE_CALL_RE.exec(body);
   if (!match) return { found: false, parsed: false };
 
-  const raw = match[2] !== undefined ? match[2] : match[3];
+  const raw = match[1];
 
   try {
     return { found: true, parsed: true, data: JSON.parse(unescapeJsString(raw)) };
   } catch (error) {
     return { found: true, parsed: false };
   }
-}
-
-/**
- * Возвращает корневой параметр title из разобранного JSON, если его значение
- * входит в ALLOWED_TITLES (сравнение без учёта регистра).
- * Поле title может отсутствовать или быть не строкой — в этом случае оно
- * трактуется как пустая строка (ALLOWED_TITLES обычно содержит '').
- * Если title не входит в ALLOWED_TITLES, возвращает null — такой JSON не нужен.
- * @param {any} data
- * @returns {string|null}
- */
-function getSlideTitle(data) {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-
-  const { title } = data;
-
-  // Переносы строк и повторные пробелы схлопываем, чтобы лог оставался читаемым.
-  // Отсутствующее или нестроковое значение считаем пустой строкой.
-  const normalized = typeof title === 'string'
-    ? title.replace(/\s+/g, ' ').trim()
-    : '';
-
-  // Проверка без учёта регистра.
-  return ALLOWED_TITLES.includes(normalized.toLowerCase()) ? normalized : null;
 }
 
 // --- Конкурс парсеров -------------------------------------------------------
@@ -420,15 +392,6 @@ function formatTopic(info) {
 }
 
 /**
- * Проверяет, что title соответствует тесту "Drag and Drop".
- * @param {any} title
- * @returns {boolean}
- */
-function isDragDropTitle(title) {
-  return typeof title === 'string' && title.replace(/\s+/g, ' ').trim().toLowerCase() === 'drag and drop';
-}
-
-/**
  * Формирует строку вида "DropTarget <id> должен содержать: <текст>".
  * Отсутствующий текст выводится как "null" — так же, как в jq-запросе.
  * @param {{dropTarget: any, text: string|null}} item
@@ -477,11 +440,10 @@ function formatFilteredResult(result) {
  */
 function logCapturedFile(info, competition) {
   const source = info.fromCache ? 'кэш' : 'сеть (онлайн)';
-  const isDragDrop = isDragDropTitle(info.title);
+  const isDragDrop = info.parserName === 'drag-drop';
 
   const lines = [
     `[Atom Answer] Перехвачен .js файл: ${info.name}`,
-    `  Title:          ${info.title ? info.title : '(отсутствует)'}`,
     `  Тема теста:     ${formatTopic(info)}`,
     `  Источник:       ${source}`,
     `  URL:            ${info.url}`,
@@ -571,7 +533,6 @@ function notifyContentScript(info) {
   const message = {
     type: 'answers',
     data: {
-      title: info.title,
       name: info.name,
       url: info.url,
       parser: info.parserName,
@@ -690,20 +651,22 @@ function interceptResponse(details) {
       console.log(
         `[Atom Answer] По шаблону SLIDE_CALL_RE найдена страница: ${meta.name} (${meta.url})`
       );
+    } else {
+      console.log(
+        `[Atom Answer] По шаблону SLIDE_CALL_RE не найдена страница: ${meta.name} (${meta.url})`
+      );
+      return
     }
 
-    if (!slide.parsed) return;
+    if (!slide.parsed) {
+      console.log(
+        `[Atom Answer] Ни один парсер не дал ответ: ${meta.name} (${meta.url})`
+      );
+      return;
+    }
 
-    // Нам интересны только JSON с допустимым корневым title
-    // (ALLOWED_TITLES, без учёта регистра). Всё остальное пропускаем.
-    // title может быть пустой строкой — это тоже допустимый вариант.
-    const title = getSlideTitle(slide.data);
-    if (title === null) return;
-
-    // Файл содержит разобранный JSON с интересующим title — отправляем его
-    // во все парсеры и выбираем самый ёмкий результат.
-    meta.title = title;
-
+    // Файл содержит разобранный JSON — отправляем его во все парсеры
+    // и выбираем самый ёмкий результат.
     const competition = runParsers(slide.data);
     const winner = competition.winner;
 

@@ -7,7 +7,6 @@
 // manifest.json (background.scripts), в изолированный контекст Node.js и
 // прогоняет через них уже извлечённый JSON слайда — по той же логике, что и
 // background.js при перехвате .js файла:
-//   - проверяется корневой title по ALLOWED_TITLES (без учёта регистра);
 //   - JSON отправляется во все зарегистрированные парсеры;
 //   - среди непустых результатов выбирается самый ёмкий.
 //
@@ -19,14 +18,11 @@
 //   node tools/test-parsers.js .test                  # все .json/.js из папки
 //   node tools/test-parsers.js .test/test_01.json --json
 //   node tools/test-parsers.js .test/test_01.json --all
-//   node tools/test-parsers.js .test/test_01.json --strict
 //
 // Параметры:
 //   --json    вывести результат в машиночитаемом виде (JSON в stdout);
 //   --all     дополнительно загрузить парсеры из parsers/, которых нет в
 //             manifest.json (полезно при разработке нового парсера);
-//   --strict  не запускать парсеры, если title не входит в ALLOWED_TITLES
-//             (полное поведение background.js);
 //   --help    показать справку.
 //
 // Входной файл может быть:
@@ -52,7 +48,6 @@ const USAGE = [
   'Параметры:',
   '  --json    вывести результат в виде JSON (удобно для сравнения);',
   '  --all     загрузить также парсеры из parsers/, отсутствующие в manifest.json;',
-  '  --strict  не запускать парсеры, если title не входит в ALLOWED_TITLES;',
   '  --help    показать эту справку.',
   '',
   'Примеры:',
@@ -66,14 +61,13 @@ const USAGE = [
 /**
  * Разбирает аргументы командной строки.
  * @param {string[]} argv
- * @returns {{files: string[], json: boolean, all: boolean, strict: boolean, help: boolean}}
+ * @returns {{files: string[], json: boolean, all: boolean, help: boolean}}
  */
 function parseArgs(argv) {
   const options = {
     files: [],
     json: false,
     all: false,
-    strict: false,
     help: false
   };
 
@@ -82,8 +76,6 @@ function parseArgs(argv) {
       options.json = true;
     } else if (arg === '--all') {
       options.all = true;
-    } else if (arg === '--strict') {
-      options.strict = true;
     } else if (arg === '-h' || arg === '--help') {
       options.help = true;
     } else if (arg.startsWith('-')) {
@@ -279,23 +271,6 @@ function loadScripts(context, scripts) {
   return { loaded, errors };
 }
 
-/**
- * Читает ALLOWED_TITLES из загруженного config.js (константа живёт в
- * лексической области контекста, поэтому читаем её через vm).
- * @param {vm.Context} context
- * @returns {string[]}
- */
-function getAllowedTitles(context) {
-  try {
-    return vm.runInContext(
-      'Array.isArray(ALLOWED_TITLES) ? ALLOWED_TITLES.slice() : []',
-      context
-    );
-  } catch (error) {
-    return [];
-  }
-}
-
 // --- Загрузка и разбор входного файла ---------------------------------------
 
 /**
@@ -413,12 +388,10 @@ function printParserResults(competition) {
  * Формирует итоговый JSON — тот же набор полей, что background.js отправляет
  * в контент-скрипт.
  * @param {object|null} winner
- * @param {string|null} title
  * @returns {object}
  */
-function buildPayload(winner, title) {
+function buildPayload(winner) {
   return {
-    title: title || null,
     parser: winner ? winner.parser : null,
     topic: winner ? winner.topic : null,
     answers: winner ? winner.answers : [],
@@ -437,41 +410,21 @@ function runFile(context, filePath, options) {
   const relative = displayPath(filePath);
   const { data, size, source } = loadSlide(context, filePath);
 
-  const rawTitle = data && typeof data === 'object' && !Array.isArray(data)
-    ? data.title
-    : undefined;
-  const title = typeof context.getSlideTitle === 'function'
-    ? context.getSlideTitle(data)
-    : null;
-
-  // title === null означает, что значение не входит в ALLOWED_TITLES.
-  // Пустая строка (в т.ч. при отсутствии поля title) — допустимый вариант.
-  const skipped = title === null && options.strict;
-
-  let competition = null;
-  if (!skipped) {
-    competition = context.runParsers(data);
-  }
-
-  const winner = competition ? competition.winner : null;
-  const payload = buildPayload(winner, title);
+  const competition = context.runParsers(data);
+  const winner = competition.winner;
+  const payload = buildPayload(winner);
 
   const summary = {
     file: relative,
     source,
     size,
-    rawTitle: rawTitle === undefined ? null : rawTitle,
-    title: title || null,
-    skipped,
-    parsers: competition
-      ? competition.results.map((result) => ({
-        parser: result.parser,
-        topic: result.topic,
-        answers: result.answers,
-        dragDrop: result.dragDrop,
-        error: result.error
-      }))
-      : [],
+    parsers: competition.results.map((result) => ({
+      parser: result.parser,
+      topic: result.topic,
+      answers: result.answers,
+      dragDrop: result.dragDrop,
+      error: result.error
+    })),
     winner: winner ? winner.parser : null,
     result: payload
   };
@@ -483,19 +436,6 @@ function runFile(context, filePath, options) {
   console.log(`Файл:   ${relative}`);
   console.log(`Размер: ${context.formatBytes(size)}`);
   console.log(`Источник: ${source === 'json' ? 'готовый JSON' : "вызов globalProvideData('slide', ...)"}`);
-  console.log(`Title:  ${rawTitle === undefined ? 'не найден' : JSON.stringify(rawTitle)}`);
-
-  if (title === null) {
-    const allowed = getAllowedTitles(context);
-    console.log(
-      `Внимание: title не входит в ALLOWED_TITLES (${allowed.join(', ') || 'список пуст'}).`
-    );
-  }
-
-  if (skipped) {
-    console.log('Парсеры не запускались: включён режим --strict (поведение background.js).');
-    return summary;
-  }
 
   printParserResults(competition);
 
