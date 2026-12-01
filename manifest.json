@@ -18,7 +18,8 @@
       "parsers/drag-drop.js",
       "parsers/recursive-answers.js",
       "parsers/topic.js",
-      "parsers/checkbox2.js"
+      "parsers/checkbox2.js",
+      "parsers/filter01.js"
     ]
   },
   "content_scripts": [
