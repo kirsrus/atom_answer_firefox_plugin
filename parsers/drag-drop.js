@@ -1,8 +1,7 @@
 // parsers/drag-drop.js
 //
 // Парсер соответствий "зона перетаскивания → правильный элемент" для тестов
-// "Drag and Drop". Подключается в manifest.json как фоновый скрипт после
-// background.js и parsers/common.js.
+// "Drag and Drop".
 //
 // Перенос jq-запроса:
 //   ([.slideLayers[0].objects[]
@@ -18,18 +17,17 @@
 //          correctItem: (.condition.statement.valueb | split(".")[0])}]
 //   | .[] | "DropTarget \(.dropTarget) должен содержать: \($textMap[.correctItem])"
 //
-// Парсер возвращает JSON вида { topic, answers, dragDrop }, где dragDrop —
-// список соответствий { dropTarget, correctItem, text }.
+// Парсер возвращает только ответы: { answers, dragDrop }.
 
 'use strict';
 
-(function () {
-  const AtomAnswer = self.AtomAnswer;
-  if (!AtomAnswer) return;
+(function (AA) {
+  if (!AA) return;
 
   /**
-   * Собирает карту $textMap: id объекта → текст первого span первого блока.
+   * Собирает карту id объекта → текст первого span первого блока.
    * Источник — объекты kind === "stategroup" из первого слоя слайда.
+   *
    * @param {any} slide
    * @returns {Map<any, string|null>}
    */
@@ -62,7 +60,9 @@
         if (!spans) continue;
 
         const span = spans[0];
-        const text = span && typeof span.text === 'string' ? span.text : null;
+        const text = span && typeof span.text === 'string' ? AA.cleanText(span.text) : null;
+
+        if (child.id === undefined || child.id === null) continue;
         textMap.set(child.id, text);
       }
     }
@@ -72,6 +72,7 @@
 
   /**
    * Возвращает список соответствий "зона перетаскивания → правильный элемент".
+   *
    * @param {any} slide
    * @returns {Array<{dropTarget: any, correctItem: string, text: string|null}>}
    */
@@ -81,6 +82,7 @@
     const textMap = collectDragDropTextMap(slide);
     const events = Array.isArray(slide.events) ? slide.events : [];
     const result = [];
+    const seen = new Set();
 
     for (const event of events) {
       if (!event || event.kind !== 'onsubmitslide') continue;
@@ -97,6 +99,10 @@
         if (typeof statement.valueb !== 'string') continue;
         const correctItem = statement.valueb.split('.')[0];
 
+        const key = `${statement.valuea}\u0000${correctItem}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
         const text = textMap.has(correctItem) ? textMap.get(correctItem) : null;
         result.push({ dropTarget: statement.valuea, correctItem, text });
       }
@@ -105,18 +111,13 @@
     return result;
   }
 
-  AtomAnswer.registerParser({
+  AA.registerParser({
     name: 'drag-drop',
     parse(slide) {
-      const topic = typeof AtomAnswer.extractTopicName === 'function'
-        ? AtomAnswer.extractTopicName(slide)
-        : null;
-
       return {
-        topic,
         answers: [],
         dragDrop: extractDragDropMappings(slide)
       };
     }
   });
-})();
+})(self.AA);

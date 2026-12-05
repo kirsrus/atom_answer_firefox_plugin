@@ -3,32 +3,22 @@
 //
 // Тестовый запуск парсеров Atom Answer вне браузера.
 //
-// Скрипт загружает config.js, background.js и парсеры, перечисленные в
+// Скрипт загружает config.js, background.js и модули, перечисленные в
 // manifest.json (background.scripts), в изолированный контекст Node.js и
-// прогоняет через них уже извлечённый JSON слайда — по той же логике, что и
-// background.js при перехвате .js файла:
-//   - JSON отправляется во все зарегистрированные парсеры;
-//   - среди непустых результатов выбирается самый ёмкий.
-//
-// Назначение: проверка новых видов поступаемых файлов и отладка новых
-// парсеров без перезагрузки дополнения в браузере.
+// прогоняет через них готовый JSON слайда по той же логике, что и
+// background.js: извлечение, конкурс парсеров, выбор самого ёмкого результата.
 //
 // Использование:
-//   node tools/test-parsers.js .test/test_01.json
-//   node tools/test-parsers.js .test                  # все .json/.js из папки
-//   node tools/test-parsers.js .test/test_01.json --json
-//   node tools/test-parsers.js .test/test_01.json --all
+//   node tools/test-parsers.js tests/fixtures/test.json
+//   node tools/test-parsers.js tests/fixtures
+//   node tools/test-parsers.js tests/fixtures/test.json --json
+//   node tools/test-parsers.js tests/fixtures/test.json --all
 //
 // Параметры:
 //   --json    вывести результат в машиночитаемом виде (JSON в stdout);
 //   --all     дополнительно загрузить парсеры из parsers/, которых нет в
 //             manifest.json (полезно при разработке нового парсера);
 //   --help    показать справку.
-//
-// Входной файл может быть:
-//   - готовым JSON слайда (как его отдаёт window.globalProvideData('slide', ...));
-//   - .js файлом с вызовом window.globalProvideData('slide', '<JSON>') —
-//     тогда JSON извлекается тем же кодом, что и в background.js.
 
 'use strict';
 
@@ -38,6 +28,9 @@ const vm = require('vm');
 
 // Корень проекта — каталог уровнем выше tools/.
 const ROOT = path.resolve(__dirname, '..');
+
+// Парсеры, удалённые при реструктуризации; в папке остались только заглушки.
+const REMOVED_PARSERS = new Set(['common.js', 'topic.js', 'checkbox2.js']);
 
 const USAGE = [
   'Проверка парсеров Atom Answer на готовом JSON.',
@@ -51,15 +44,15 @@ const USAGE = [
   '  --help    показать эту справку.',
   '',
   'Примеры:',
-  '  node tools/test-parsers.js .test/test_01.json',
-  '  node tools/test-parsers.js .test',
-  '  node tools/test-parsers.js .test/test_01.json --json'
+  '  node tools/test-parsers.js tests/fixtures',
+  '  node tools/test-parsers.js tests/fixtures/slide.json --json'
 ].join('\n');
 
 // --- Разбор аргументов ------------------------------------------------------
 
 /**
  * Разбирает аргументы командной строки.
+ *
  * @param {string[]} argv
  * @returns {{files: string[], json: boolean, all: boolean, help: boolean}}
  */
@@ -91,6 +84,7 @@ function parseArgs(argv) {
 /**
  * Разворачивает список файлов и папок в список конкретных файлов.
  * Для папок берутся все .json и .js файлы (по алфавиту).
+ *
  * @param {string[]} entries
  * @returns {string[]}
  */
@@ -128,6 +122,7 @@ function resolveInputs(entries) {
 
 /**
  * Путь для вывода в консоль: относительный от текущего каталога, если возможно.
+ *
  * @param {string} fullPath
  * @returns {string}
  */
@@ -140,6 +135,7 @@ function displayPath(fullPath) {
 
 /**
  * Список файлов парсеров из папки parsers/ (пути с прямыми слэшами).
+ *
  * @returns {string[]}
  */
 function listParserFiles() {
@@ -147,7 +143,7 @@ function listParserFiles() {
 
   try {
     return fs.readdirSync(dir)
-      .filter((name) => /\.js$/i.test(name))
+      .filter((name) => /\.js$/i.test(name) && !REMOVED_PARSERS.has(name))
       .map((name) => `parsers/${name}`);
   } catch (error) {
     return [];
@@ -156,7 +152,8 @@ function listParserFiles() {
 
 /**
  * Формирует список фоновых скриптов для загрузки: порядок и состав берутся из
- * manifest.json (background.scripts) — так тест повторяет поведение дополнения.
+ * manifest.json (background.scripts).
+ *
  * @param {{all: boolean}} options
  * @returns {{scripts: string[], unlisted: string[]}}
  */
@@ -180,25 +177,25 @@ function buildScriptList(options) {
 
   if (scripts.length === 0) {
     // manifest.json отсутствует или пуст — загружаем всё, что есть.
-    scripts = ['config.js', 'background.js'].concat(
-      parserFiles.slice().sort((a, b) => {
-        const aCommon = /common\.js$/i.test(a) ? 0 : 1;
-        const bCommon = /common\.js$/i.test(b) ? 0 : 1;
-        return aCommon - bCommon || a.localeCompare(b);
-      })
-    );
+    scripts = [
+      'src/shared/namespace.js',
+      'config.js',
+      'src/shared/text.js',
+      'src/shared/walk.js'
+    ].concat(parserFiles).concat([
+      'src/background/extract.js',
+      'src/background/contest.js',
+      'src/background/report.js',
+      'src/background/messaging.js',
+      'src/background/webrequest.js',
+      'background.js'
+    ]);
   }
 
   const unlisted = parserFiles.filter((file) => !scripts.includes(file));
 
   if (options.all && unlisted.length > 0) {
-    // common.js должен загрузиться раньше остальных парсеров.
-    const extra = unlisted.slice().sort((a, b) => {
-      const aCommon = /common\.js$/i.test(a) ? 0 : 1;
-      const bCommon = /common\.js$/i.test(b) ? 0 : 1;
-      return aCommon - bCommon || a.localeCompare(b);
-    });
-    scripts = scripts.concat(extra);
+    scripts = scripts.concat(unlisted);
   }
 
   return { scripts, unlisted };
@@ -206,7 +203,8 @@ function buildScriptList(options) {
 
 /**
  * Создаёт изолированный контекст, имитирующий окружение фоновой страницы
- * дополнения: self === globalThis, заглушки browser.*, доступ к console и URL.
+ * дополнения: self === globalThis, заглушки browser.*, console и URL.
+ *
  * @returns {vm.Context}
  */
 function createContext() {
@@ -243,7 +241,7 @@ function createContext() {
 
 /**
  * Загружает скрипты в контекст по одному (как это делает браузер).
- * Ошибки загрузки не прерывают остальные скрипты — они собираются в список.
+ *
  * @param {vm.Context} context
  * @param {string[]} scripts
  * @returns {{loaded: string[], errors: Array<{script: string, error: string}>}}
@@ -275,7 +273,8 @@ function loadScripts(context, scripts) {
 
 /**
  * Читает входной файл и получает из него JSON слайда.
- * Поддерживаются готовый JSON и .js файл с window.globalProvideData('slide', ...).
+ * Поддерживаются готовый JSON и .js с window.globalProvideData('slide', ...).
+ *
  * @param {vm.Context} context
  * @param {string} filePath
  * @returns {{data: any, size: number, source: 'json'|'js'}}
@@ -296,15 +295,21 @@ function loadSlide(context, filePath) {
     }
   }
 
-  if (typeof context.extractSlideData === 'function') {
-    const extracted = context.extractSlideData(text);
-    if (extracted && extracted.parsed) {
-      return { data: extracted.data, size: buffer.length, source: 'js' };
-    }
+  const extracted = context.AA && typeof context.AA.extractSlide === 'function'
+    ? context.AA.extractSlide(text)
+    : null;
+
+  if (extracted && extracted.status === 'ok') {
+    return { data: extracted.data, size: buffer.length, source: 'js' };
   }
 
+  const reason = extracted
+    ? `${extracted.status}${extracted.error ? `: ${extracted.error}` : ''}`
+    : 'модуль извлечения не загружен';
+
   throw new Error(
-    "не удалось получить JSON: файл не является JSON и не содержит window.globalProvideData('slide', ...)"
+    `не удалось получить JSON: файл не является JSON и не содержит ` +
+    `window.globalProvideData('slide', ...) (${reason})`
   );
 }
 
@@ -312,6 +317,7 @@ function loadSlide(context, filePath) {
 
 /**
  * Текст ответа для консоли.
+ *
  * @param {any} answer
  * @returns {string}
  */
@@ -327,6 +333,7 @@ function formatAnswerText(answer) {
 
 /**
  * Строка соответствия для Drag and Drop.
+ *
  * @param {any} item
  * @returns {string}
  */
@@ -340,12 +347,12 @@ function formatDragDropItem(item) {
 
 /**
  * Короткое описание результата парсера.
+ *
  * @param {object} result
  * @returns {string}
  */
 function describeResult(result) {
   return [
-    result.topic ? `тема: ${result.topic}` : 'тема: не найдена',
     `ответов: ${result.answers.length}`,
     `drag and drop: ${result.dragDrop.length}`
   ].join(', ');
@@ -353,7 +360,8 @@ function describeResult(result) {
 
 /**
  * Печатает подробные результаты всех парсеров.
- * @param {object} competition — результат runParsers()
+ *
+ * @param {object} competition
  */
 function printParserResults(competition) {
   console.log('Результаты парсеров:');
@@ -378,7 +386,7 @@ function printParserResults(competition) {
     for (const item of result.dragDrop) {
       console.log(`    • ${formatDragDropItem(item)}`);
     }
-    if (!result.topic && result.answers.length === 0 && result.dragDrop.length === 0) {
+    if (result.answers.length === 0 && result.dragDrop.length === 0) {
       console.log('    данных не найдено');
     }
   }
@@ -387,13 +395,13 @@ function printParserResults(competition) {
 /**
  * Формирует итоговый JSON — тот же набор полей, что background.js отправляет
  * в контент-скрипт.
+ *
  * @param {object|null} winner
  * @returns {object}
  */
 function buildPayload(winner) {
   return {
     parser: winner ? winner.parser : null,
-    topic: winner ? winner.topic : null,
     answers: winner ? winner.answers : [],
     dragDrop: winner ? winner.dragDrop : []
   };
@@ -401,16 +409,17 @@ function buildPayload(winner) {
 
 /**
  * Обрабатывает один файл и печатает отчёт.
+ *
  * @param {vm.Context} context
  * @param {string} filePath
  * @param {object} options
- * @returns {object} сводка по файлу (для режима --json)
+ * @returns {object} сводка по файлу
  */
 function runFile(context, filePath, options) {
   const relative = displayPath(filePath);
   const { data, size, source } = loadSlide(context, filePath);
 
-  const competition = context.runParsers(data);
+  const competition = context.AA.runParsers(data);
   const winner = competition.winner;
   const payload = buildPayload(winner);
 
@@ -420,7 +429,6 @@ function runFile(context, filePath, options) {
     size,
     parsers: competition.results.map((result) => ({
       parser: result.parser,
-      topic: result.topic,
       answers: result.answers,
       dragDrop: result.dragDrop,
       error: result.error
@@ -434,7 +442,7 @@ function runFile(context, filePath, options) {
   console.log('');
   console.log('='.repeat(72));
   console.log(`Файл:   ${relative}`);
-  console.log(`Размер: ${context.formatBytes(size)}`);
+  console.log(`Размер: ${context.AA.formatBytes(size)}`);
   console.log(`Источник: ${source === 'json' ? 'готовый JSON' : "вызов globalProvideData('slide', ...)"}`);
 
   printParserResults(competition);
@@ -506,8 +514,6 @@ function main() {
   const context = createContext();
   const { loaded, errors: loadErrors } = loadScripts(context, scriptList.scripts);
 
-  // Предупреждения о незарегистрированных парсерах — в stderr, чтобы не
-  // ломать машиночитаемый вывод в режиме --json.
   if (scriptList.unlisted.length > 0) {
     console.warn(
       `Внимание: парсеры не подключены в manifest.json: ${scriptList.unlisted.join(', ')}`
@@ -531,14 +537,14 @@ function main() {
     return;
   }
 
-  if (typeof context.runParsers !== 'function') {
+  if (!context.AA || typeof context.AA.runParsers !== 'function') {
     console.error('background.js загружен, но runParsers недоступен.');
     process.exitCode = 1;
     return;
   }
 
-  const registered = context.AtomAnswer && Array.isArray(context.AtomAnswer.parsers)
-    ? context.AtomAnswer.parsers.map((parser) => parser.name)
+  const registered = Array.isArray(context.AA.parsers)
+    ? context.AA.parsers.map((parser) => parser.name)
     : [];
 
   if (registered.length === 0) {

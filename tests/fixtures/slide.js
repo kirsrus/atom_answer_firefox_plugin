@@ -1,0 +1,1 @@
+window.globalProvideData('slide', '{"slideLayers":[{"objects":[{"id":"group1","accType":"radio","objects":[{"id":"answer1","data":{"vectorData":{"altText":"Ответ из .js"}}}]}]}],"feedback":[{"kind":"setobjstate","stateRef":{"value":"Cor"},"objRef":{"value":"slide.layer.answer1"}}]}');

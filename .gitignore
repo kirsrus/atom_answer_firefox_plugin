@@ -1,2 +1,4 @@
 .test/
 build/
+manifest.json.orig
+node_modules/

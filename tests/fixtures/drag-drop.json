@@ -1,0 +1,47 @@
+{
+  "slideLayers": [
+    {
+      "objects": [
+        {
+          "kind": "stategroup",
+          "objects": [
+            {
+              "id": "item1",
+              "textLib": [
+                {
+                  "vartext": {
+                    "blocks": [
+                      {
+                        "spans": [
+                          {
+                            "text": "Элемент"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "kind": "onsubmitslide",
+      "actions": [
+        {
+          "kind": "if_action",
+          "condition": {
+            "statement": {
+              "valuea": "target1",
+              "valueb": "item1.0"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

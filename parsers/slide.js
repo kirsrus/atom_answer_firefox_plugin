@@ -1,65 +1,55 @@
 // parsers/slide.js
 //
-// Парсер правильных ответов по состоянию "Cor". Подключается в manifest.json
-// после background.js и parsers/common.js.
+// Парсер правильных ответов по состоянию "Cor".
 //
 // Аналог jq:
 //   [..|objects|select(.stateRef.value?=="Cor")|.objRef.value|split(".")|last] as $cor
 //   | ..|objects|select(.accType=="radio")|.objects[0]
 //   | select(.id as $i|$cor|index($i))|{id, text: .data.vectorData.altText}
+//
+// Парсер возвращает только ответы: { answers, dragDrop }.
 
 'use strict';
 
-(function () {
-  const AtomAnswer = self.AtomAnswer;
-  if (!AtomAnswer) return;
+(function (AA) {
+  if (!AA) return;
 
-  // Обход всего дерева слайда (аналог `.. | objects`).
-  function* walk(node) {
-    if (Array.isArray(node)) {
-      for (const item of node) yield* walk(item);
-    } else if (node && typeof node === 'object') {
-      yield node;
-      for (const key of Object.keys(node)) yield* walk(node[key]);
-    }
-  }
-
-  // В текстах встречается \r — схлопываем все пробельные символы.
-  const clean = (s) => String(s).replace(/\s+/g, ' ').trim();
-
-  AtomAnswer.registerParser({
+  AA.registerParser({
     name: 'slide',
     parse(slide) {
-      const topic = typeof AtomAnswer.extractTopicName === 'function'
-        ? AtomAnswer.extractTopicName(slide)
-        : null;
-
-      const nodes = Array.from(walk(slide));
+      const nodes = [];
+      AA.walkObjects(slide, (node) => {
+        nodes.push(node);
+      });
 
       // 1. Id вариантов, которым слой фидбэка присваивает состояние "Cor".
       const cor = new Set();
-      for (const n of nodes) {
-        if (n.kind !== 'setobjstate') continue;
-        if (!n.stateRef || n.stateRef.value !== 'Cor') continue;
-        if (!n.objRef || typeof n.objRef.value !== 'string') continue;
-        const parts = n.objRef.value.split('.');
+      for (const node of nodes) {
+        if (node.kind !== 'setobjstate') continue;
+        if (!node.stateRef || node.stateRef.value !== 'Cor') continue;
+        if (!node.objRef || typeof node.objRef.value !== 'string') continue;
+        const parts = node.objRef.value.split('.');
         cor.add(parts[parts.length - 1]);
       }
 
-      // 2. Текст варианта лежит в objects[0] radio-группы (checkbox — на всякий случай).
+      // 2. Текст варианта лежит в objects[0] radio/checkbox-группы.
       const answers = [];
       const seen = new Set();
-      for (const n of nodes) {
-        if (n.accType !== 'radio' && n.accType !== 'checkbox') continue;
-        const shape = Array.isArray(n.objects) ? n.objects[0] : null;
+
+      for (const node of nodes) {
+        if (node.accType !== 'radio' && node.accType !== 'checkbox') continue;
+
+        const shape = Array.isArray(node.objects) ? node.objects[0] : null;
         if (!shape || !cor.has(shape.id) || seen.has(shape.id)) continue;
-        const text = shape.data && shape.data.vectorData && shape.data.vectorData.altText;
+
+        const text = AA.getVectorAltText(shape);
         if (typeof text !== 'string') continue;
+
         seen.add(shape.id);
-        answers.push({ id: shape.id, text: clean(text), correct: true });
+        answers.push({ id: shape.id, text: AA.cleanText(text) });
       }
 
-      return { topic, answers, dragDrop: [] };
+      return { answers, dragDrop: [] };
     }
   });
-})();
+})(self.AA);

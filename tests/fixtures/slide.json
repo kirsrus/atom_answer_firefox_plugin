@@ -1,0 +1,33 @@
+{
+  "slideLayers": [
+    {
+      "objects": [
+        {
+          "id": "group1",
+          "accType": "radio",
+          "objects": [
+            {
+              "id": "answer1",
+              "data": {
+                "vectorData": {
+                  "altText": "Правильный ответ"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "feedback": [
+    {
+      "kind": "setobjstate",
+      "stateRef": {
+        "value": "Cor"
+      },
+      "objRef": {
+        "value": "slide.layer.answer1"
+      }
+    }
+  ]
+}

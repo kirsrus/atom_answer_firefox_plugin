@@ -6,26 +6,40 @@
   "permissions": [
     "webRequest",
     "webRequestBlocking",
-    "*://*/*"
+    "https://ml.rosatom.ru/*"
   ],
   "background": {
     "scripts": [
+      "src/shared/namespace.js",
       "config.js",
-      "background.js",
-      "parsers/common.js",
+      "src/shared/text.js",
+      "src/shared/walk.js",
       "parsers/slide.js",
       "parsers/pick-answers.js",
       "parsers/drag-drop.js",
       "parsers/recursive-answers.js",
-      "parsers/topic.js",
-      "parsers/checkbox2.js",
-      "parsers/filter01.js"
+      "parsers/filter01.js",
+      "src/background/extract.js",
+      "src/background/contest.js",
+      "src/background/report.js",
+      "src/background/messaging.js",
+      "src/background/webrequest.js",
+      "background.js"
     ]
   },
   "content_scripts": [
     {
-      "matches": ["*://*/*"],
-      "js": ["config.js", "content.js"],
+      "matches": ["https://ml.rosatom.ru/*"],
+      "js": [
+        "src/shared/namespace.js",
+        "config.js",
+        "src/content/styles.js",
+        "src/content/panel.js",
+        "src/content/render.js",
+        "src/content/interactions.js",
+        "src/content/messaging.js",
+        "content.js"
+      ],
       "run_at": "document_start"
     }
   ]

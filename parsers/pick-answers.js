@@ -1,8 +1,6 @@
 // parsers/pick-answers.js
 //
 // Парсер правильных ответов для тестов "Pick One" / "Pick Many".
-// Подключается в manifest.json как фоновый скрипт после background.js
-// и parsers/common.js.
 //
 // Перенос jq-запроса:
 //   [.slideLayers[] | select(.kind == "slidelayer") | (.events // [])[]
@@ -16,19 +14,18 @@
 //      | select(.id | IN($correct_ids[]))
 //      | {id: .id, text: .objects[0].data.vectorData.altText}
 //
-// Парсер возвращает JSON вида { topic, answers, dragDrop }, где answers —
-// список правильных ответов { id, text }.
+// Парсер возвращает только ответы: { answers, dragDrop }.
 
 'use strict';
 
-(function () {
-  const AtomAnswer = self.AtomAnswer;
-  if (!AtomAnswer) return;
+(function (AA) {
+  if (!AA) return;
 
   /**
-   * Собирает идентификаторы правильных ответов ($correct_ids из jq-запроса).
-   * Это второй сегмент objRef.value (после точки) у действий setobjstate,
-   * которые выставляют состояние "Cor" в elseActions события onslidestart.
+   * Собирает идентификаторы правильных ответов: второй сегмент objRef.value
+   * у действий setobjstate, которые выставляют состояние "Cor" в
+   * elseActions события onslidestart.
+   *
    * @param {any} slide
    * @returns {string[]}
    */
@@ -72,19 +69,18 @@
 
   /**
    * Достаёт текст правильного ответа (.objects[0].data.vectorData.altText).
+   *
    * @param {any} obj
    * @returns {string|null}
    */
   function getAnswerText(obj) {
-    const first = Array.isArray(obj.objects) ? obj.objects[0] : undefined;
-    const data = first && first.data;
-    const vectorData = data && data.vectorData;
-    const altText = vectorData && vectorData.altText;
-    return typeof altText === 'string' ? altText : null;
+    const first = Array.isArray(obj.objects) ? obj.objects[0] : null;
+    return AA.getVectorAltText(first);
   }
 
   /**
-   * Возвращает список правильных ответов теста в виде {id, text}.
+   * Возвращает список правильных ответов в виде {id, text}.
+   *
    * @param {any} slide
    * @returns {Array<{id: any, text: string|null}>}
    */
@@ -95,6 +91,7 @@
     if (correctIds.size === 0) return [];
 
     const answers = [];
+    const seen = new Set();
     const layers = Array.isArray(slide.slideLayers) ? slide.slideLayers : [];
 
     for (const layer of layers) {
@@ -109,27 +106,27 @@
         const isCheckbox = obj.accType === 'checkbox';
         if (!isRadioGroup && !isCheckbox) continue;
 
-        if (!correctIds.has(obj.id)) continue;
+        if (!correctIds.has(obj.id) || seen.has(obj.id)) continue;
 
-        answers.push({ id: obj.id, text: getAnswerText(obj) });
+        seen.add(obj.id);
+        const text = getAnswerText(obj);
+        answers.push({
+          id: obj.id,
+          text: typeof text === 'string' ? AA.cleanText(text) : null
+        });
       }
     }
 
     return answers;
   }
 
-  AtomAnswer.registerParser({
+  AA.registerParser({
     name: 'pick-answers',
     parse(slide) {
-      const topic = typeof AtomAnswer.extractTopicName === 'function'
-        ? AtomAnswer.extractTopicName(slide)
-        : null;
-
       return {
-        topic,
         answers: extractCorrectAnswers(slide),
         dragDrop: []
       };
     }
   });
-})();
+})(self.AA);

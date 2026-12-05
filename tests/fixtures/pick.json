@@ -1,0 +1,48 @@
+{
+  "slideLayers": [
+    {
+      "kind": "slidelayer",
+      "events": [
+        {
+          "kind": "onslidestart",
+          "actions": [
+            {
+              "kind": "if_action",
+              "thenActions": [
+                {
+                  "elseActions": [
+                    {
+                      "kind": "setobjstate",
+                      "stateRef": {
+                        "value": "Cor"
+                      },
+                      "objRef": {
+                        "value": "x.group1"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "objects": [
+        {
+          "id": "group1",
+          "kind": "objgroup",
+          "accType": "radio",
+          "objects": [
+            {
+              "data": {
+                "vectorData": {
+                  "altText": "Вариант"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
