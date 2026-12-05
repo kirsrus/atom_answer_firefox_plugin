@@ -2,8 +2,9 @@
 // tests/run.js
 //
 // Минимальные проверки вне браузера: извлечение слайда, экранирование,
-// обход дерева, конкурс парсеров и отрисовка записей панели. Используются
-// только фикстуры из tests/fixtures; папка .test не читается.
+// обход дерева, конкурс парсеров, отрисовка записей панели и счётчик
+// времени. Используются только фикстуры из tests/fixtures; папка .test не
+// читается.
 
 'use strict';
 
@@ -87,6 +88,10 @@ const fakeDocument = {
   }
 };
 
+let fakeNow = 0;
+let intervalCalls = [];
+let nextIntervalId = 0;
+
 const sandbox = {
   console,
   URL,
@@ -94,6 +99,16 @@ const sandbox = {
   TextEncoder,
   setTimeout,
   clearTimeout,
+  setInterval(callback, ms) {
+    nextIntervalId += 1;
+    intervalCalls.push({ id: nextIntervalId, callback, ms });
+    return nextIntervalId;
+  },
+  clearInterval(id) {
+    intervalCalls = intervalCalls.filter((item) => item.id !== id);
+  },
+  // Управляемые часы: счётчик проверяется без реального ожидания.
+  performance: { now: () => fakeNow },
   document: fakeDocument,
   browser: {
     webRequest: {
@@ -118,8 +133,12 @@ for (const scriptPath of manifest.background.scripts) {
   loadScript(scriptPath);
 }
 
-// Отрисовка панели: из content_scripts нужны только стили и render.js.
-for (const scriptPath of ['src/content/styles.js', 'src/content/render.js']) {
+// Отрисовка панели: из content_scripts нужны только стили, таймер и render.js.
+for (const scriptPath of [
+  'src/content/styles.js',
+  'src/content/timer.js',
+  'src/content/render.js'
+]) {
   loadScript(scriptPath);
 }
 
@@ -306,6 +325,59 @@ test('панель: без имени файла выводится заглуш
 test('панель: стили заголовка записи', () => {
   assert.ok(AA.ui.SHADOW_CSS.includes('.aa-entry-header'));
   assert.ok(!AA.ui.SHADOW_CSS.includes('.aa-entry-separator'));
+});
+
+test('таймер: формат HH:MM:SS', () => {
+  assert.strictEqual(AA.ui.formatDuration(0), '00:00:00');
+  assert.strictEqual(AA.ui.formatDuration(9999), '00:00:09');
+  assert.strictEqual(AA.ui.formatDuration(10000), '00:00:10');
+  assert.strictEqual(AA.ui.formatDuration(59000), '00:00:59');
+  assert.strictEqual(AA.ui.formatDuration(60000), '00:01:00');
+  assert.strictEqual(AA.ui.formatDuration(3600000), '01:00:00');
+  assert.strictEqual(AA.ui.formatDuration(360000000), '100:00:00');
+  assert.strictEqual(AA.ui.formatDuration(-1), '00:00:00');
+});
+
+test('таймер: старт, тик и сброс', () => {
+  const timerEl = new FakeElement('span');
+  fakeNow = 1000;
+
+  AA.ui.timer.setElement(timerEl);
+  AA.ui.timer.start();
+
+  assert.strictEqual(timerEl.textContent, '00:00:00');
+  assert.strictEqual(intervalCalls.length, 1);
+  assert.strictEqual(intervalCalls[0].ms, 1000);
+
+  fakeNow = 11000;
+  AA.ui.timer.render();
+  assert.strictEqual(timerEl.textContent, '00:00:10');
+
+  fakeNow = 16000;
+  AA.ui.timer.reset();
+  assert.strictEqual(timerEl.textContent, '00:00:00');
+  // Старый интервал снят, вместо него один новый.
+  assert.strictEqual(intervalCalls.length, 1);
+
+  fakeNow = 17000;
+  AA.ui.timer.render();
+  assert.strictEqual(timerEl.textContent, '00:00:01');
+
+  AA.ui.timer.stop();
+  assert.strictEqual(intervalCalls.length, 0);
+});
+
+test('панель: разметка счётчика и кнопки сброса', () => {
+  assert.ok(AA.ui.PANEL_HTML.includes('class="aa-timer"'));
+  assert.ok(AA.ui.PANEL_HTML.includes('data-aa-action="reset-timer"'));
+  assert.ok(AA.ui.PANEL_HTML.includes('aa-btn-clear'));
+  assert.ok(AA.ui.SHADOW_CSS.includes('.aa-timer'));
+  assert.ok(AA.ui.SHADOW_CSS.includes('.aa-btn-reset'));
+  assert.ok(
+    AA.ui.SHADOW_CSS.includes('.aa-panel.aa-collapsed .aa-header .aa-btn-clear')
+  );
+  // Счётчик не должен скрываться широким правилом свёрнутого режима.
+  assert.ok(!AA.ui.SHADOW_CSS.includes('.aa-btn:not(.aa-btn-close)'));
 });
 
 test('handleHeaders: полный цикл перехвата', () => {

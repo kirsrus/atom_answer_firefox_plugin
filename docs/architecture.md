@@ -36,13 +36,14 @@
 2. `config.js`
 3. `src/content/styles.js` — `AA.ui.PANEL_HTML`, `AA.ui.SHADOW_CSS`.
 4. `src/content/panel.js` — состояние, монтирование, геометрия.
-5. `src/content/render.js` — `appendEntry`.
-6. `src/content/interactions.js` — `bindEvents`, `endInteraction`.
-7. `src/content/messaging.js` — `handleMessage`.
-8. `content.js` — проверка origin, подписка, `mount()`.
+5. `src/content/timer.js` — `AA.ui.timer`, `AA.ui.formatDuration`.
+6. `src/content/render.js` — `appendEntry`.
+7. `src/content/interactions.js` — `bindEvents`, `endInteraction`.
+8. `src/content/messaging.js` — `handleMessage`.
+9. `content.js` — проверка origin, подписка, `mount()`.
 
-`panel.js` вызывает `AA.ui.bindEvents` только в момент создания панели, когда
-все модули уже загружены.
+`panel.js` вызывает `AA.ui.bindEvents` и запускает `AA.ui.timer` только в
+момент создания панели, когда все модули уже загружены.
 
 ## Контракты
 
@@ -106,6 +107,20 @@ AA.extractSlide(body) -> {
 ответы, соответствия Drag and Drop и диагностику. Полный `url` выводится в
 подсказке заголовка, чтобы различать одинаковые имена из разных каталогов.
 
+### Счётчик
+
+При создании панели `panel.js` вызывает `AA.ui.timer.setElement(el)` и
+`AA.ui.timer.start()`. Время считается как `now − startedAt` по монотонным
+часам (`performance.now()`, запасной вариант — `Date.now()`), поэтому тики
+раз в секунду не накапливают ошибку, а скрытая вкладка и сон компьютера не
+теряют время: при возврате на вкладку и по `pageshow` счётчик
+перерисовывается сразу.
+
+`AA.ui.formatDuration(ms)` возвращает `HH:MM:SS`; часы не ограничены двумя
+разрядами. Кнопка `↺` (`data-aa-action="reset-timer"`) вызывает
+`AA.ui.timer.reset()`: счётчик показывает `00:00:00`, интервал
+перезапускается. «Очистить» счётчик не сбрасывает.
+
 ### Перехват
 
 `AA.handleHeaders(details)`:
@@ -126,10 +141,12 @@ AA.extractSlide(body) -> {
 - `pointerdown` — только drag/resize; кнопки обрабатываются по `click`,
   поэтому не вызывается `preventDefault` и click генерируется.
 - `click` и `keydown` (Enter/Space) — действия «Очистить», «Свернуть»,
-  «Развернуть». Кнопки имеют обычный `tabindex` и доступны с клавиатуры.
+  «Развернуть», «Сбросить счётчик». Кнопки имеют обычный `tabindex` и
+  доступны с клавиатуры.
 - `contextmenu` не перехватывается: работает системное копирование.
 - Проглатываются только события, нужные для изоляции панели от страницы.
-- `lostpointercapture`, `blur`, `visibilitychange` завершают перетаскивание.
+- `lostpointercapture`, `blur`, `visibilitychange` завершают перетаскивание;
+  возврат на вкладку дополнительно перерисовывает счётчик.
 - `fullscreenchange` переносит панель внутрь fullscreen-элемента и обратно.
 - `toggle` (popover) и `close` (dialog) поднимают панель в top layer.
 - `pageshow` и MutationObserver восстанавливают панель после bfcache/SPA.

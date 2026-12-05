@@ -83,6 +83,10 @@
     }
     if (action === 'open') {
       AA.ui.expand();
+      return;
+    }
+    if (action === 'reset-timer' && AA.ui.timer) {
+      AA.ui.timer.reset();
     }
   }
 
@@ -95,7 +99,12 @@
     if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
 
     const action = resolveAction(event);
-    if (action === 'clear' || action === 'close' || action === 'open') {
+    if (
+      action === 'clear' ||
+      action === 'close' ||
+      action === 'open' ||
+      action === 'reset-timer'
+    ) {
       event.preventDefault();
       performAction(action);
     }
@@ -258,7 +267,12 @@
   }
 
   function onVisibilityChange() {
-    if (document.hidden) endInteraction();
+    if (document.hidden) {
+      endInteraction();
+      return;
+    }
+    // В фоновой вкладке тики могли задержаться — догоняем сразу.
+    if (AA.ui.timer) AA.ui.timer.render();
   }
 
   function onFullscreenChange() {

@@ -12,9 +12,13 @@
   AA.ui.PANEL_HTML = `
     <div class="aa-panel">
       <div class="aa-header" data-aa-action="drag">
-        <span class="aa-title">Atom Answer</span>
+        <span class="aa-heading">
+          <span class="aa-title">Atom Answer</span>
+          <span class="aa-timer" role="timer" aria-label="Время работы панели" title="Прошло с момента открытия панели">00:00:00</span>
+          <button type="button" class="aa-btn aa-btn-reset" data-aa-action="reset-timer" title="Сбросить счётчик" aria-label="Сбросить счётчик">↺</button>
+        </span>
         <span class="aa-buttons">
-          <button type="button" class="aa-btn" data-aa-action="clear" title="Очистить содержимое">Очистить</button>
+          <button type="button" class="aa-btn aa-btn-clear" data-aa-action="clear" title="Очистить содержимое">Очистить</button>
           <button type="button" class="aa-btn aa-btn-close" data-aa-action="close" title="Свернуть">×</button>
         </span>
       </div>
@@ -64,13 +68,34 @@
       touch-action: none;
     }
 
+    .aa-heading {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+
     .aa-title {
+      flex: 0 1 auto;
+      min-width: 0;
       font-size: 11px;
       font-weight: bold;
       color: #9cdcfe;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    /* Счётчик приглушён относительно заголовка, но остаётся жирным. */
+    .aa-timer {
+      flex: 0 0 auto;
+      font-size: 11px;
+      font-weight: bold;
+      font-variant-numeric: tabular-nums;
+      color: #8b949e;
+      white-space: nowrap;
       pointer-events: none;
     }
 
@@ -114,13 +139,20 @@
       font-size: 13px;
     }
 
+    .aa-btn-reset {
+      padding: 1px 5px;
+      font-size: 12px;
+      line-height: 1.2;
+    }
+
     .aa-panel.aa-collapsed .aa-content,
     .aa-panel.aa-collapsed .aa-resize {
       display: none;
     }
 
-    /* В свёрнутом виде остаётся только заголовок и кнопка «развернуть». */
-    .aa-panel.aa-collapsed .aa-header .aa-btn:not(.aa-btn-close) {
+    /* В свёрнутом виде скрывается только «Очистить»: счётчик и его сброс
+       остаются доступны в шапке. */
+    .aa-panel.aa-collapsed .aa-header .aa-btn-clear {
       display: none;
     }
 

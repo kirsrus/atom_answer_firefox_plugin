@@ -13,7 +13,7 @@
   const MIN_HEIGHT = 90;
   const DEFAULT_WIDTH = 340;
   const DEFAULT_MARGIN = 12;
-  const COLLAPSED_WIDTH = 150;
+  const COLLAPSED_WIDTH = 200;
   const COLLAPSED_HEIGHT = 30;
   const HOST_ID = 'atom-answer-console';
 
@@ -36,6 +36,7 @@
     host: null,
     shadow: null,
     contentEl: null,
+    timerEl: null,
     observer: null,
     usePopover: false,
     collapsed: false,
@@ -148,6 +149,8 @@
     // bfcache и SPA-переходы могут вернуть документ без нашей панели.
     window.addEventListener('pageshow', () => {
       if (!state.host || !state.host.isConnected) AA.ui.ensureMounted();
+      // После bfcache интервал мог отстать — обновляем время сразу.
+      if (AA.ui.timer) AA.ui.timer.render();
     });
   }
 
@@ -295,6 +298,13 @@
       applyShadowStyles();
 
       state.contentEl = state.shadow.querySelector('.aa-content');
+      state.timerEl = state.shadow.querySelector('.aa-timer');
+
+      // Отсчёт начинается в момент создания окна, а не при первом ответе.
+      if (AA.ui.timer) {
+        AA.ui.timer.setElement(state.timerEl);
+        AA.ui.timer.start();
+      }
 
       if (typeof AA.ui.bindEvents === 'function') AA.ui.bindEvents();
     }
