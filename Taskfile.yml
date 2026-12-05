@@ -20,7 +20,8 @@ vars:
   WEB_EXT: web-ext
   # Версия для manifest.json и имени пакета.
   # Переопределяется из командной строки: task build VERSION=1.2.3
-  VERSION: '0.0.0'
+  VERSION:
+    sh: v=$(git describe --abbrev=0 --tags); echo "${v#v}"
 
 tasks:
   default:
